@@ -31,6 +31,16 @@ export default function ProjectModal({ onClose }: Props) {
     setProjects(getAllProjects());
   }, []);
 
+  // FIX #7.4a-ui (project storage audit): prefill the name input with the
+  // currently loaded project's name so the Save-Current flow lets users
+  // rename on save. Previously the input only appeared for new projects and
+  // changes to the "Current session:" label did nothing because it was a
+  // read-only `<strong>`.
+  useEffect(() => {
+    if (state.currentProject) setNewName(state.currentProject.name);
+    else setNewName('');
+  }, [state.currentProject?.id, state.currentProject?.name]);
+
   // FIX #7.4e (project storage audit): sort project list by updatedAt desc,
   // with the current draft pinned to the top so it's easy to find.
   const sortedProjects = useMemo(() => {
@@ -43,7 +53,9 @@ export default function ProjectModal({ onClose }: Props) {
 
   const getCurrentProject = (): Project => ({
     id: state.currentProject?.id || uuidv4(),
-    name: state.currentProject?.name || newName || 'Untitled Project',
+    // FIX #7.4a-ui (project storage audit): prefer the edited input over the
+    // stale state.currentProject.name so Save Current picks up a rename.
+    name: (newName.trim() || state.currentProject?.name || 'Untitled Project'),
     createdAt: state.currentProject?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     floorPlan: state.floorPlan,
@@ -196,30 +208,34 @@ export default function ProjectModal({ onClose }: Props) {
         {/* Save current */}
         <div style={{ background: 'rgba(232,184,109,0.08)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-            Current session: <strong style={{ color: 'var(--text-primary)' }}>
-              {state.currentProject?.name || 'Unsaved'}
-            </strong>
+            {state.currentProject
+              ? <>Current project — rename and save:</>
+              : <>New project — give it a name:</>}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            {state.currentProject ? (
-              <button className="btn btn-primary" style={{ fontSize: 11 }} onClick={handleSaveCurrent}>
-                Save Current Project
-              </button>
-            ) : (
-              <>
-                <input
-                  className="input"
-                  style={{ flex: 1 }}
-                  placeholder="New project name..."
-                  value={newName}
-                  onChange={e => setNewName(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleSaveNew()}
-                />
-                <button className="btn btn-primary" style={{ fontSize: 11 }} onClick={handleSaveNew}>
-                  Save as New
-                </button>
-              </>
-            )}
+            {/* FIX #7.4a-ui (project storage audit): always an editable name
+                input, whether we're saving an existing project or creating
+                a new one. Previously the loaded-project flow had no input
+                so users couldn't rename on save. */}
+            <input
+              className="input"
+              style={{ flex: 1 }}
+              placeholder={state.currentProject ? 'Project name…' : 'New project name…'}
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key !== 'Enter') return;
+                state.currentProject ? handleSaveCurrent() : handleSaveNew();
+              }}
+            />
+            <button
+              className="btn btn-primary"
+              style={{ fontSize: 11 }}
+              onClick={state.currentProject ? handleSaveCurrent : handleSaveNew}
+              disabled={!newName.trim()}
+            >
+              {state.currentProject ? 'Save' : 'Save as New'}
+            </button>
           </div>
         </div>
 
